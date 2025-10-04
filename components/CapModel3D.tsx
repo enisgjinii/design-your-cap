@@ -1,7 +1,7 @@
 'use client'
 
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls, useGLTF, Environment, ContactShadows, Bounds } from '@react-three/drei'
+import { OrbitControls, useGLTF, Environment, ContactShadows, Bounds, useTexture } from '@react-three/drei'
 import { Suspense, useMemo, useRef, useLayoutEffect, useState, useCallback, useEffect } from 'react'
 import * as THREE from 'three'
 
@@ -9,6 +9,16 @@ type FitVector = {
   radius: number
   height: number
 }
+
+const KOKARD_TEXTURE_PATHS = {
+  fabric_gold: '/images/cloth_cockade_cloth_cockade_yellow.avif',
+  metal_silver: '/images/metal_cockade_metal_cockade_silver.avif',
+  metal_gold: '/images/metal_cockade_metal_cockade_gold.avif',
+  crystal_silver: '/images/crystal_cockade_crystal_cockade_silver.avif',
+  crystal_gold: '/images/crystal_cockade_crystal_cockade_gold.avif',
+} as const
+
+type KokardVariant = keyof typeof KOKARD_TEXTURE_PATHS
 
 // Variant-specific mesh name patterns. Only these differ between models.
 // All other meshes are always left visible (shared parts of the cap).
@@ -43,13 +53,11 @@ const ALWAYS_VISIBLE_PATTERNS: string[] = [
   'embroidery_band',
   'embroidery_firstname',
   'embroidery_lastname',
-  'cloth_cockade',
   'stone_holder',
   'stone',
   'stone_foil',
   'pupil',
-  'metal_cockade',
-  'crystal_cockade',
+  
   'crystals',
 ]
 
@@ -59,6 +67,7 @@ interface CapModelProps {
   modelId: string
   upperPiping?: string
   lowerPiping?: string
+  kokard?: KokardVariant
 }
 
 const PIPING_MATERIALS: Record<string, { color: string; metallic?: boolean }> = {
@@ -74,8 +83,9 @@ const PIPING_MATERIALS: Record<string, { color: string; metallic?: boolean }> = 
   svart: { color: '#111111' },
 }
 
-function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = 'none' }: CapModelProps) {
+function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = 'none', kokard = 'fabric_gold' }: CapModelProps) {
   const { scene } = useGLTF(url)
+  const kokardTextures = useTexture(KOKARD_TEXTURE_PATHS) as Record<KokardVariant, THREE.Texture>
   const modelRef = useRef<THREE.Group>(null)
 
   const clonedScene = useMemo(() => {
@@ -89,6 +99,16 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
     })
     return clone
   }, [scene])
+
+  useEffect(() => {
+    Object.values(kokardTextures).forEach((texture) => {
+      if (!texture) return
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.flipY = false
+      texture.anisotropy = Math.max(texture.anisotropy, 4)
+      texture.needsUpdate = true
+    })
+  }, [kokardTextures])
 
   useLayoutEffect(() => {
     const group = modelRef.current
@@ -127,11 +147,26 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
     console.log(`[CapModel3D] Updating model visuals, upperPiping=${upperPiping}, lowerPiping=${lowerPiping}, modelId=${modelId}`)
     const group = modelRef.current
     if (!group) return
+    // Preload kokard textures (public/images/*)
     const activePatterns = (VARIANT_PARTS[modelId] || []).map((p) => p.toLowerCase())
     const foundVariantMeshes: string[] = []
     const allMeshes: string[] = []
     const fadeDuration = 0.25 // seconds
     const now = performance.now()
+    const replaceMaterial = (mesh: THREE.Mesh, createMaterial: () => THREE.Material) => {
+      if (Array.isArray(mesh.material)) {
+        mesh.material.forEach((m: any) => m?.dispose?.())
+        mesh.material = mesh.material.map(() => createMaterial())
+      } else {
+        const existing = mesh.material as THREE.Material | undefined
+        existing?.dispose?.()
+        mesh.material = createMaterial()
+      }
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      materials.forEach((m: any) => {
+        if (m) m.needsUpdate = true
+      })
+    }
     group.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
         const mesh = child as THREE.Mesh
@@ -218,7 +253,7 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
             }
           }
         }
-        // Lining / inside material adjustments: apply same appearance as selected piping.
+  // Lining / inside material adjustments: apply same appearance as selected piping.
         // Many models name inner lining parts with 'lining' or 'sweat_band'. We'll detect these
         // and apply the upper piping selection by default (fallback to lower). We also set the
         // material to be double-sided so thin shell parts render correctly from inside the cap.
@@ -260,6 +295,87 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
               console.log(`[CapModel3D] Applied lining material (${sel}) to ${nameLower}`)
             }
           }
+
+            // Kokard (cockade) logic: toggle mesh visibility/materials for cloth/metal/crystal variants
+            if (nameLower.includes('cloth_cockade') || nameLower.includes('metal_cockade') || nameLower.includes('crystal_cockade')) {
+              const isCloth = nameLower.includes('cloth_cockade')
+              const isMetal = nameLower.includes('metal_cockade')
+              const isCrystal = nameLower.includes('crystal_cockade')
+
+              let activeVariant: KokardVariant | null = null
+              if (isCloth) {
+                activeVariant = kokard === 'fabric_gold' ? 'fabric_gold' : null
+              } else if (isMetal) {
+                activeVariant = kokard === 'metal_gold' ? 'metal_gold' : kokard === 'metal_silver' ? 'metal_silver' : null
+              } else if (isCrystal) {
+                activeVariant = kokard === 'crystal_gold' ? 'crystal_gold' : kokard === 'crystal_silver' ? 'crystal_silver' : null
+              }
+
+              mesh.visible = Boolean(activeVariant)
+
+              if (activeVariant) {
+                const texture = kokardTextures[activeVariant]
+                if (texture) {
+                  texture.needsUpdate = true
+                  texture.flipY = false
+                  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping
+                }
+
+                if (activeVariant === 'fabric_gold') {
+                  replaceMaterial(mesh, () => {
+                    const material = new THREE.MeshStandardMaterial({
+                      color: texture ? new THREE.Color('#ffffff') : new THREE.Color('#d4a042'),
+                      roughness: 0.55,
+                      metalness: 0.08,
+                      side: THREE.DoubleSide,
+                    })
+                    if (texture) {
+                      material.map = texture
+                    }
+                    return material
+                  })
+                } else if (activeVariant === 'metal_gold' || activeVariant === 'metal_silver') {
+                  const isGold = activeVariant === 'metal_gold'
+                  replaceMaterial(mesh, () => {
+                    const material = new THREE.MeshStandardMaterial({
+                      color: texture ? new THREE.Color('#ffffff') : new THREE.Color(isGold ? '#d4af37' : '#c0c0c0'),
+                      metalness: 0.94,
+                      roughness: 0.24,
+                      side: THREE.DoubleSide,
+                    })
+                    if (texture) {
+                      material.map = texture
+                      material.metalness = 0.88
+                      material.roughness = 0.28
+                    }
+                    return material
+                  })
+                } else if (activeVariant === 'crystal_gold' || activeVariant === 'crystal_silver') {
+                  const isGold = activeVariant === 'crystal_gold'
+                  replaceMaterial(mesh, () => {
+                    const material = new THREE.MeshPhysicalMaterial({
+                      color: texture ? new THREE.Color('#ffffff') : new THREE.Color(isGold ? '#f5d68c' : '#e7eef6'),
+                      metalness: 0.05,
+                      roughness: 0.12,
+                      transmission: 0.65,
+                      thickness: 0.5,
+                      clearcoat: 0.85,
+                      transparent: true,
+                      opacity: 0.97,
+                      side: THREE.DoubleSide,
+                      envMapIntensity: 1.1,
+                      ior: 1.45,
+                    })
+                    if (texture) {
+                      material.map = texture
+                    }
+                    return material
+                  })
+                }
+
+                console.log(`[CapModel3D] Kokard variant '${kokard}' -> showing mesh '${mesh.name}'`)
+              }
+            }
         }
       }
     })
@@ -275,7 +391,18 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
         )
       }
     }
-  }, [modelId, allVariantPatterns, upperPiping, lowerPiping])
+  }, [
+    modelId,
+    allVariantPatterns,
+    upperPiping,
+    lowerPiping,
+    kokard,
+    kokardTextures.fabric_gold,
+    kokardTextures.metal_gold,
+    kokardTextures.metal_silver,
+    kokardTextures.crystal_gold,
+    kokardTextures.crystal_silver,
+  ])
 
   return <group ref={modelRef}>{<primitive object={clonedScene} dispose={null} />}</group>
 }
@@ -315,9 +442,10 @@ interface CapModel3DProps {
   modelId?: string
   upperPiping?: string
   lowerPiping?: string
+  kokard?: KokardVariant
 }
 
-export default function CapModel3D({ modelId = 'uppsala', upperPiping = 'none', lowerPiping = 'none' }: CapModel3DProps) {
+export default function CapModel3D({ modelId = 'uppsala', upperPiping = 'none', lowerPiping = 'none', kokard = 'fabric_gold' }: CapModel3DProps) {
   // If you have separate GLBs for each variant, put their paths here; otherwise they all use the same base file.
   const MODEL_URLS: Record<string, string> = {
     uppsala: '/models/product.glb',
@@ -365,6 +493,7 @@ export default function CapModel3D({ modelId = 'uppsala', upperPiping = 'none', 
               modelId={modelId}
               upperPiping={upperPiping}
               lowerPiping={lowerPiping}
+              kokard={kokard}
             />
           </Bounds>
         </Suspense>
