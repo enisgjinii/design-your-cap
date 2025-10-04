@@ -59,9 +59,24 @@ interface CapModelProps {
   url: string
   onReady: (data: FitVector) => void
   modelId: string
+  upperPiping?: string
+  lowerPiping?: string
 }
 
-function CapModel({ url, onReady, modelId }: CapModelProps) {
+const PIPING_MATERIALS: Record<string, { color: string; metallic?: boolean }> = {
+  none: { color: '#000000' }, // will be hidden actually
+  silver_metallic: { color: '#c0c0c0', metallic: true },
+  gold_metallic: { color: '#d4af37', metallic: true },
+  gul: { color: '#e1c300' },
+  rod: { color: '#a80000' },
+  rosa: { color: '#d67aa8' },
+  lila: { color: '#5d3d8c' },
+  bla: { color: '#0d4d94' },
+  gron: { color: '#0d6f4f' },
+  svart: { color: '#111111' },
+}
+
+function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = 'none' }: CapModelProps) {
   const { scene } = useGLTF(url)
   const modelRef = useRef<THREE.Group>(null)
 
@@ -167,6 +182,31 @@ function CapModel({ url, onReady, modelId }: CapModelProps) {
           // Shared mesh not variant-specific; always visible.
           mesh.visible = true
         }
+
+        // Piping material adjustments
+        if (nameLower.includes('upper_piping') || nameLower.includes('lower_piping')) {
+          const isUpper = nameLower.includes('upper_piping')
+          const sel = isUpper ? upperPiping : lowerPiping
+          console.log(`[CapModel3D] Found piping mesh: ${nameLower}, applying ${sel}`)
+            ;(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m: any) => {
+            if (!m) return
+            if (sel === 'none') {
+              mesh.visible = false
+              return
+            }
+            const matDef = PIPING_MATERIALS[sel]
+            if (matDef) {
+              mesh.visible = true
+              m.color = new THREE.Color(matDef.color)
+              m.metalness = matDef.metallic ? 0.8 : 0.1
+              m.roughness = matDef.metallic ? 0.25 : 0.6
+              m.needsUpdate = true
+              console.log(`[CapModel3D] Applied material to ${nameLower}: color=${matDef.color}, metallic=${matDef.metallic}`)
+            } else {
+              console.log(`[CapModel3D] No material def for ${sel}`)
+            }
+          })
+        }
       }
     })
 
@@ -181,7 +221,7 @@ function CapModel({ url, onReady, modelId }: CapModelProps) {
         )
       }
     }
-  }, [modelId, allVariantPatterns])
+  }, [modelId, allVariantPatterns, upperPiping, lowerPiping])
 
   return <group ref={modelRef}>{<primitive object={clonedScene} dispose={null} />}</group>
 }
@@ -219,9 +259,11 @@ function LoadingFallback() {
 
 interface CapModel3DProps {
   modelId?: string
+  upperPiping?: string
+  lowerPiping?: string
 }
 
-export default function CapModel3D({ modelId = 'uppsala' }: CapModel3DProps) {
+export default function CapModel3D({ modelId = 'uppsala', upperPiping = 'none', lowerPiping = 'none' }: CapModel3DProps) {
   // If you have separate GLBs for each variant, put their paths here; otherwise they all use the same base file.
   const MODEL_URLS: Record<string, string> = {
     uppsala: '/models/product.glb',
@@ -263,7 +305,13 @@ export default function CapModel3D({ modelId = 'uppsala' }: CapModel3DProps) {
             frames={1}
           />
           <Bounds fit clip observe margin={1.1}>
-            <CapModel url={modelUrl} onReady={handleModelReady} modelId={modelId} />
+            <CapModel
+              url={modelUrl}
+              onReady={handleModelReady}
+              modelId={modelId}
+              upperPiping={upperPiping}
+              lowerPiping={lowerPiping}
+            />
           </Bounds>
         </Suspense>
 

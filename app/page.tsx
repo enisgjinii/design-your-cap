@@ -5,6 +5,7 @@ import Image from "next/image"
 import CapModel3D from "@/components/CapModel3D"
 import { useState } from "react"
 import ModelSelector from "@/components/ModelSelector"
+import PasspoalSelector from "@/components/PasspoalSelector"
 
 const capOptions = [
   {
@@ -88,21 +89,23 @@ const capOptions = [
 ]
 
 const capModels = [
-  { id: "uppsala", name: "Uppsala", price: "599 kr", image: "/images/cap-models/uppsala.png" },
-  { id: "lund", name: "Lund", price: "599 kr", image: "/images/cap-models/lund.png" },
-  { id: "goteborg", name: "Göteborg", price: "599 kr", image: "/images/cap-models/goteborg.png" },
+  { id: "uppsala", name: "Uppsala", price: "599 kr", image: "/images/uppsala-free.png" },
+  { id: "lund", name: "Lund", price: "599 kr", image: "/images/lund-free.png" },
+  { id: "goteborg", name: "Göteborg", price: "599 kr", image: "/images/goteborg-free.png" },
 ]
 
 export default function Page() {
   const [activeOption, setActiveOption] = useState<string | null>(null)
   const [selectedModel, setSelectedModel] = useState<string>("uppsala")
+  const [upperPiping, setUpperPiping] = useState<string>("none")
+  const [lowerPiping, setLowerPiping] = useState<string>("none")
 
   return (
     <div className="h-screen bg-neutral-100 flex lg:flex-row flex-col overflow-hidden">
       {/* Left side - Aggressive center 3D Cap model */}
       <div className="lg:flex-[1.2] lg:h-full h-1/2 flex items-center justify-center p-2 lg:p-4 relative bg-gradient-to-br from-neutral-50 to-neutral-200">
         <div className="w-full h-full">
-          <CapModel3D modelId={selectedModel} />
+          <CapModel3D modelId={selectedModel} upperPiping={upperPiping} lowerPiping={lowerPiping} />
         </div>
       </div>
 
@@ -168,6 +171,19 @@ export default function Page() {
               onBack={() => setActiveOption(null)}
               onNext={() => setActiveOption(null)}
             />
+          )}
+          {activeOption === "passpoal" && (
+            <PasspoalSelector
+              upperValue={upperPiping}
+              lowerValue={lowerPiping}
+              onSelectUpper={(id) => setUpperPiping(id)}
+              onSelectLower={(id) => setLowerPiping(id)}
+              onBack={() => setActiveOption(null)}
+              onNext={() => setActiveOption(null)}
+            />
+          )}
+          {activeOption === null && (
+            <></>
           )}
         </div>
       </div>
