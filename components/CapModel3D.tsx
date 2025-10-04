@@ -2,7 +2,7 @@
 
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, useGLTF, Environment, ContactShadows, Bounds } from '@react-three/drei'
-import { Suspense, useMemo, useRef, useLayoutEffect, useState, useCallback } from 'react'
+import { Suspense, useMemo, useRef, useLayoutEffect, useState, useCallback, useEffect } from 'react'
 import * as THREE from 'three'
 
 type FitVector = {
@@ -10,7 +10,58 @@ type FitVector = {
   height: number
 }
 
-function CapModel({ url, onReady }: { url: string; onReady: (data: FitVector) => void }) {
+// Variant-specific mesh name patterns. Only these differ between models.
+// All other meshes are always left visible (shared parts of the cap).
+// Replace the placeholder pattern names with actual substrings of mesh names in product.glb.
+// We detected actual mesh names via debug log. We'll toggle only city-specific crown / lining / embroidery meshes.
+// (If you want embroidery to stay constant, remove the *_embroidery_crown entries.)
+const VARIANT_PARTS: Record<string, string[]> = {
+  uppsala: ['uppsala_crown', 'uppsala_lining', 'uppsala_embroidery_crown', 'uppsala_crown_seam_stitch', 'uppsala_lining_seam_stitch'],
+  lund: ['lund_crown', 'lund_lining', 'lund_embroidery_crown', 'lund_crown_seam_stitch', 'lund_lining_seam_stitch'],
+  goteborg: ['goteborg_crown', 'goteborg_lining', 'goteborg_embroidery_crown', 'goteborg_crown_seam_stitch', 'goteborg_lining_seam_stitch'],
+}
+
+// Optional list of patterns that should ALWAYS stay visible even if they incidentally
+// appear inside VARIANT_PARTS of other variants (e.g. 'base', 'band', 'visor').
+// Add real names once identified.
+const ALWAYS_VISIBLE_PATTERNS: string[] = [
+  // Shared components that should never hide
+  'top_emblem',
+  'band',
+  'band_seam_stitch',
+  'lower_piping',
+  'upper_piping',
+  'sweat_band',
+  'sweat_band_bottom',
+  'sweat_band_seam_stitch',
+  'sweat_band_stamp',
+  'sweat_band_perforated',
+  'bow',
+  'brim',
+  'brim_back',
+  'brim_edge_curve',
+  'brim_seam_back_stitch',
+  'brim_seam_front_stitch',
+  'embroidery_band',
+  'embroidery_firstname',
+  'embroidery_lastname',
+  'cloth_cockade',
+  'stone_holder',
+  'stone',
+  'stone_foil',
+  'pupil',
+  'metal_cockade',
+  'crystal_cockade',
+  'crystals',
+]
+
+interface CapModelProps {
+  url: string
+  onReady: (data: FitVector) => void
+  modelId: string
+}
+
+function CapModel({ url, onReady, modelId }: CapModelProps) {
   const { scene } = useGLTF(url)
   const modelRef = useRef<THREE.Group>(null)
 
@@ -53,11 +104,86 @@ function CapModel({ url, onReady }: { url: string; onReady: (data: FitVector) =>
     })
   }, [onReady, clonedScene])
 
-  return (
-    <group ref={modelRef}>
-      <primitive object={clonedScene} dispose={null} />
-    </group>
+  // Precompute union of all variant-specific mesh patterns (lowercased)
+  const allVariantPatterns = useMemo(
+    () => Array.from(new Set(Object.values(VARIANT_PARTS).flat().map((p) => p.toLowerCase()))),
+    []
   )
+
+  useEffect(() => {
+    const group = modelRef.current
+    if (!group) return
+    const activePatterns = (VARIANT_PARTS[modelId] || []).map((p) => p.toLowerCase())
+    const foundVariantMeshes: string[] = []
+    const allMeshes: string[] = []
+    const fadeDuration = 0.25 // seconds
+    const now = performance.now()
+    group.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh
+        const nameLower = (mesh.name || '').toLowerCase()
+        allMeshes.push(mesh.name || '(no-name)')
+
+        // If mesh name matches any ALWAYS_VISIBLE pattern, keep it visible.
+        if (ALWAYS_VISIBLE_PATTERNS.some((p) => nameLower.includes(p.toLowerCase()))) {
+          mesh.visible = true
+          return
+        }
+
+        // If mesh is one of the variant-specific parts (matches any variant pattern),
+        // only show it when it belongs to the active variant.
+        const isVariantSpecific = allVariantPatterns.some((p) => nameLower.includes(p))
+        if (isVariantSpecific) {
+          const showIt = activePatterns.some((p) => nameLower.includes(p))
+          // initialize material opacity for fade
+            ;(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m: any) => {
+            if (!m) return
+            if (showIt) {
+              m.transparent = true
+              m.opacity = 0
+            }
+          })
+          mesh.visible = true // keep visible during fade
+          if (showIt) foundVariantMeshes.push(mesh.name || '(no-name)')
+          // animate
+          const animate = () => {
+            const elapsed = (performance.now() - now) / 1000
+            const t = Math.min(1, elapsed / fadeDuration)
+            ;(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m: any) => {
+              if (!m) return
+              if (showIt) {
+                m.opacity = t
+              } else {
+                m.opacity = 1 - t
+                if (t === 1) {
+                  mesh.visible = false
+                }
+              }
+            })
+            if (t < 1) requestAnimationFrame(animate)
+          }
+          requestAnimationFrame(animate)
+        } else {
+          // Shared mesh not variant-specific; always visible.
+          mesh.visible = true
+        }
+      }
+    })
+
+    // Dev logging (only in development) to help identify mesh names
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line no-console
+      console.log('[CapModel3D] All mesh names:', allMeshes)
+      if (activePatterns.length && foundVariantMeshes.length === 0) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          `[CapModel3D] No meshes matched active variant ("${modelId}"). Update VARIANT_PARTS with real substrings from the list above. Active patterns: ${activePatterns.join(', ')}`
+        )
+      }
+    }
+  }, [modelId, allVariantPatterns])
+
+  return <group ref={modelRef}>{<primitive object={clonedScene} dispose={null} />}</group>
 }
 
 function Lighting() {
@@ -91,7 +217,18 @@ function LoadingFallback() {
   )
 }
 
-export default function CapModel3D() {
+interface CapModel3DProps {
+  modelId?: string
+}
+
+export default function CapModel3D({ modelId = 'uppsala' }: CapModel3DProps) {
+  // If you have separate GLBs for each variant, put their paths here; otherwise they all use the same base file.
+  const MODEL_URLS: Record<string, string> = {
+    uppsala: '/models/product.glb',
+    lund: '/models/product.glb', // change to '/models/lund.glb' if exists
+    goteborg: '/models/product.glb', // change accordingly
+  }
+  const modelUrl = MODEL_URLS[modelId] || '/models/product.glb'
   const [fitData, setFitData] = useState<FitVector>({ radius: 2, height: 1 })
   const handleModelReady = useCallback((data: FitVector) => {
     setFitData((prev) => {
@@ -126,10 +263,7 @@ export default function CapModel3D() {
             frames={1}
           />
           <Bounds fit clip observe margin={1.1}>
-            <CapModel
-              url="/models/product.glb"
-              onReady={handleModelReady}
-            />
+            <CapModel url={modelUrl} onReady={handleModelReady} modelId={modelId} />
           </Bounds>
         </Suspense>
 

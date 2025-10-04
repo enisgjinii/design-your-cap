@@ -102,7 +102,7 @@ export default function Page() {
       {/* Left side - Aggressive center 3D Cap model */}
       <div className="lg:flex-[1.2] lg:h-full h-1/2 flex items-center justify-center p-2 lg:p-4 relative bg-gradient-to-br from-neutral-50 to-neutral-200">
         <div className="w-full h-full">
-          <CapModel3D />
+          <CapModel3D modelId={selectedModel} />
         </div>
       </div>
 
