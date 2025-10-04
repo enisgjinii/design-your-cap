@@ -29,8 +29,6 @@ const ALWAYS_VISIBLE_PATTERNS: string[] = [
   'top_emblem',
   'band',
   'band_seam_stitch',
-  'lower_piping',
-  'upper_piping',
   'sweat_band',
   'sweat_band_bottom',
   'sweat_band_seam_stitch',
@@ -126,6 +124,7 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
   )
 
   useEffect(() => {
+    console.log(`[CapModel3D] Updating model visuals, upperPiping=${upperPiping}, lowerPiping=${lowerPiping}, modelId=${modelId}`)
     const group = modelRef.current
     if (!group) return
     const activePatterns = (VARIANT_PARTS[modelId] || []).map((p) => p.toLowerCase())
@@ -183,29 +182,84 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
           mesh.visible = true
         }
 
-        // Piping material adjustments
+        // Piping material adjustments: replace material to ensure change is visible when props update
         if (nameLower.includes('upper_piping') || nameLower.includes('lower_piping')) {
           const isUpper = nameLower.includes('upper_piping')
           const sel = isUpper ? upperPiping : lowerPiping
-          console.log(`[CapModel3D] Found piping mesh: ${nameLower}, applying ${sel}`)
-            ;(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m: any) => {
-            if (!m) return
-            if (sel === 'none') {
-              mesh.visible = false
-              return
-            }
+          // debug
+          console.log(`[CapModel3D] Found piping mesh: ${nameLower}, applying selection='${sel}' (isUpper=${isUpper})`)
+
+          if (sel === 'none') {
+            // hide mesh when user selected none for that piping
+            mesh.visible = false
+          } else {
             const matDef = PIPING_MATERIALS[sel]
             if (matDef) {
               mesh.visible = true
-              m.color = new THREE.Color(matDef.color)
-              m.metalness = matDef.metallic ? 0.8 : 0.1
-              m.roughness = matDef.metallic ? 0.25 : 0.6
-              m.needsUpdate = true
-              console.log(`[CapModel3D] Applied material to ${nameLower}: color=${matDef.color}, metallic=${matDef.metallic}`)
+              // create a fresh material to avoid sharing/aliasing problems
+              const createMat = () =>
+                new THREE.MeshStandardMaterial({
+                  color: new THREE.Color(matDef.color),
+                  metalness: matDef.metallic ? 0.8 : 0.12,
+                  roughness: matDef.metallic ? 0.25 : 0.6,
+                  side: THREE.DoubleSide,
+                })
+
+              if (Array.isArray(mesh.material)) {
+                mesh.material = mesh.material.map(() => createMat())
+              } else {
+                mesh.material = createMat()
+              }
+              // Ensure the renderer updates materials
+              ;(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m: any) => m && (m.needsUpdate = true))
+              console.log(`[CapModel3D] Replaced material on ${nameLower}: color=${matDef.color}, metallic=${matDef.metallic}`)
             } else {
-              console.log(`[CapModel3D] No material def for ${sel}`)
+              console.log(`[CapModel3D] No material def for piping selection '${sel}'`)
             }
-          })
+          }
+        }
+        // Lining / inside material adjustments: apply same appearance as selected piping.
+        // Many models name inner lining parts with 'lining' or 'sweat_band'. We'll detect these
+        // and apply the upper piping selection by default (fallback to lower). We also set the
+        // material to be double-sided so thin shell parts render correctly from inside the cap.
+        if (
+          nameLower.includes('lining') ||
+          nameLower.includes('sweat_band') ||
+          nameLower.includes('lining_seam_stitch') ||
+          nameLower.includes('_lining')
+        ) {
+          const sel = upperPiping !== 'none' ? upperPiping : lowerPiping
+          if (sel === 'none') {
+            ;(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m: any) => {
+              if (!m) return
+              m.color = new THREE.Color('#ffffff')
+              m.metalness = 0
+              m.roughness = 0.8
+              m.side = THREE.DoubleSide
+              m.needsUpdate = true
+            })
+          } else {
+            const matDef = PIPING_MATERIALS[sel]
+            if (matDef) {
+              const createLiningMaterial = () =>
+                new THREE.MeshStandardMaterial({
+                  color: new THREE.Color(matDef.color),
+                  metalness: matDef.metallic ? 0.65 : 0.1,
+                  roughness: matDef.metallic ? 0.3 : 0.7,
+                  side: THREE.DoubleSide,
+                })
+
+              if (Array.isArray(mesh.material)) {
+                mesh.material = mesh.material.map(() => createLiningMaterial())
+              } else {
+                mesh.material = createLiningMaterial()
+              }
+
+              mesh.visible = true
+              ;(Array.isArray(mesh.material) ? mesh.material : [mesh.material]).forEach((m: any) => m && (m.needsUpdate = true))
+              console.log(`[CapModel3D] Applied lining material (${sel}) to ${nameLower}`)
+            }
+          }
         }
       }
     })

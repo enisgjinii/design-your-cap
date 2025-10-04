@@ -6,6 +6,20 @@ import CapModel3D from "@/components/CapModel3D"
 import { useState } from "react"
 import ModelSelector from "@/components/ModelSelector"
 import PasspoalSelector from "@/components/PasspoalSelector"
+import KokardSelector, { kokardOptions, type KokardOption } from "@/components/KokardSelector"
+
+const pipingLabelMap: Record<string, string> = {
+  none: "Ingen",
+  silver_metallic: "Silver metallic",
+  gold_metallic: "Gold metallic",
+  gul: "Gul",
+  rod: "Röd",
+  rosa: "Rosa",
+  lila: "Lila",
+  bla: "Blå",
+  gron: "Grön",
+  svart: "Svart",
+}
 
 const capOptions = [
   {
@@ -99,6 +113,9 @@ export default function Page() {
   const [selectedModel, setSelectedModel] = useState<string>("uppsala")
   const [upperPiping, setUpperPiping] = useState<string>("none")
   const [lowerPiping, setLowerPiping] = useState<string>("none")
+  const [kokard, setKokard] = useState<KokardOption["id"]>("fabric_gold")
+
+  const kokardLabel = kokardOptions.find((option) => option.id === kokard)?.label ?? "Gul/Tyg"
 
   return (
     <div className="h-screen bg-neutral-100 flex lg:flex-row flex-col overflow-hidden">
@@ -156,7 +173,13 @@ export default function Page() {
                   </div>
                   <div className="flex-1 text-left">
                     <h3 className="font-serif text-lg lg:text-xl mb-1">{option.title}</h3>
-                    <p className="text-neutral-500 text-sm">{option.subtitle}</p>
+                    <p className="text-neutral-500 text-sm">
+                      {option.id === "passpoal"
+                        ? `${pipingLabelMap[upperPiping] ?? upperPiping} uppe, ${pipingLabelMap[lowerPiping] ?? lowerPiping} nere`
+                        : option.id === "kokard"
+                        ? kokardLabel
+                        : option.subtitle}
+                    </p>
                   </div>
                   <ChevronRight className="w-5 h-5 lg:w-6 lg:h-6 text-neutral-400 group-hover:text-neutral-600 transition-colors flex-shrink-0" />
                 </button>
@@ -178,6 +201,14 @@ export default function Page() {
               lowerValue={lowerPiping}
               onSelectUpper={(id) => setUpperPiping(id)}
               onSelectLower={(id) => setLowerPiping(id)}
+              onBack={() => setActiveOption(null)}
+              onNext={() => setActiveOption(null)}
+            />
+          )}
+          {activeOption === "kokard" && (
+            <KokardSelector
+              value={kokard}
+              onSelect={(id) => setKokard(id)}
               onBack={() => setActiveOption(null)}
               onNext={() => setActiveOption(null)}
             />
