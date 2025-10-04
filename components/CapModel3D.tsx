@@ -53,12 +53,6 @@ const ALWAYS_VISIBLE_PATTERNS: string[] = [
   'embroidery_band',
   'embroidery_firstname',
   'embroidery_lastname',
-  'stone_holder',
-  'stone',
-  'stone_foil',
-  'pupil',
-  
-  'crystals',
 ]
 
 interface CapModelProps {
@@ -153,6 +147,11 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
     const allMeshes: string[] = []
     const fadeDuration = 0.25 // seconds
     const now = performance.now()
+    const activeCockadeType: 'cloth' | 'metal' | 'crystal' | null =
+      kokard === 'fabric_gold' ? 'cloth' : kokard?.startsWith('metal_') ? 'metal' : kokard?.startsWith('crystal_') ? 'crystal' : null
+    const isGoldCockade = kokard?.endsWith('_gold') ?? false
+    const isSilverCockade = kokard?.endsWith('_silver') ?? false
+    const isFabricCockade = kokard === 'fabric_gold'
     const replaceMaterial = (mesh: THREE.Mesh, createMaterial: () => THREE.Material) => {
       if (Array.isArray(mesh.material)) {
         mesh.material.forEach((m: any) => m?.dispose?.())
@@ -295,87 +294,191 @@ function CapModel({ url, onReady, modelId, upperPiping = 'none', lowerPiping = '
               console.log(`[CapModel3D] Applied lining material (${sel}) to ${nameLower}`)
             }
           }
+        }
 
-            // Kokard (cockade) logic: toggle mesh visibility/materials for cloth/metal/crystal variants
-            if (nameLower.includes('cloth_cockade') || nameLower.includes('metal_cockade') || nameLower.includes('crystal_cockade')) {
-              const isCloth = nameLower.includes('cloth_cockade')
-              const isMetal = nameLower.includes('metal_cockade')
-              const isCrystal = nameLower.includes('crystal_cockade')
+        // Kokard (cockade) logic: toggle mesh visibility/materials for cloth/metal/crystal variants
+        if (nameLower.includes('cloth_cockade') || nameLower.includes('metal_cockade') || nameLower.includes('crystal_cockade')) {
+          const isCloth = nameLower.includes('cloth_cockade')
+          const isMetal = nameLower.includes('metal_cockade')
+          const isCrystal = nameLower.includes('crystal_cockade')
 
-              let activeVariant: KokardVariant | null = null
-              if (isCloth) {
-                activeVariant = kokard === 'fabric_gold' ? 'fabric_gold' : null
-              } else if (isMetal) {
-                activeVariant = kokard === 'metal_gold' ? 'metal_gold' : kokard === 'metal_silver' ? 'metal_silver' : null
-              } else if (isCrystal) {
-                activeVariant = kokard === 'crystal_gold' ? 'crystal_gold' : kokard === 'crystal_silver' ? 'crystal_silver' : null
-              }
+          let activeVariant: KokardVariant | null = null
+          if (isCloth) {
+            activeVariant = kokard === 'fabric_gold' ? 'fabric_gold' : null
+          } else if (isMetal) {
+            activeVariant = kokard === 'metal_gold' ? 'metal_gold' : kokard === 'metal_silver' ? 'metal_silver' : null
+          } else if (isCrystal) {
+            activeVariant = kokard === 'crystal_gold' ? 'crystal_gold' : kokard === 'crystal_silver' ? 'crystal_silver' : null
+          }
 
-              mesh.visible = Boolean(activeVariant)
+          mesh.visible = Boolean(activeVariant)
 
-              if (activeVariant) {
-                const texture = kokardTextures[activeVariant]
-                if (texture) {
-                  texture.needsUpdate = true
-                  texture.flipY = false
-                  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping
-                }
-
-                if (activeVariant === 'fabric_gold') {
-                  replaceMaterial(mesh, () => {
-                    const material = new THREE.MeshStandardMaterial({
-                      color: texture ? new THREE.Color('#ffffff') : new THREE.Color('#d4a042'),
-                      roughness: 0.55,
-                      metalness: 0.08,
-                      side: THREE.DoubleSide,
-                    })
-                    if (texture) {
-                      material.map = texture
-                    }
-                    return material
-                  })
-                } else if (activeVariant === 'metal_gold' || activeVariant === 'metal_silver') {
-                  const isGold = activeVariant === 'metal_gold'
-                  replaceMaterial(mesh, () => {
-                    const material = new THREE.MeshStandardMaterial({
-                      color: texture ? new THREE.Color('#ffffff') : new THREE.Color(isGold ? '#d4af37' : '#c0c0c0'),
-                      metalness: 0.94,
-                      roughness: 0.24,
-                      side: THREE.DoubleSide,
-                    })
-                    if (texture) {
-                      material.map = texture
-                      material.metalness = 0.88
-                      material.roughness = 0.28
-                    }
-                    return material
-                  })
-                } else if (activeVariant === 'crystal_gold' || activeVariant === 'crystal_silver') {
-                  const isGold = activeVariant === 'crystal_gold'
-                  replaceMaterial(mesh, () => {
-                    const material = new THREE.MeshPhysicalMaterial({
-                      color: texture ? new THREE.Color('#ffffff') : new THREE.Color(isGold ? '#f5d68c' : '#e7eef6'),
-                      metalness: 0.05,
-                      roughness: 0.12,
-                      transmission: 0.65,
-                      thickness: 0.5,
-                      clearcoat: 0.85,
-                      transparent: true,
-                      opacity: 0.97,
-                      side: THREE.DoubleSide,
-                      envMapIntensity: 1.1,
-                      ior: 1.45,
-                    })
-                    if (texture) {
-                      material.map = texture
-                    }
-                    return material
-                  })
-                }
-
-                console.log(`[CapModel3D] Kokard variant '${kokard}' -> showing mesh '${mesh.name}'`)
-              }
+          if (activeVariant) {
+            const texture = kokardTextures[activeVariant]
+            if (texture) {
+              texture.needsUpdate = true
+              texture.flipY = false
+              texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping
             }
+
+            if (activeVariant === 'fabric_gold') {
+              replaceMaterial(mesh, () => {
+                const material = new THREE.MeshStandardMaterial({
+                  color: texture ? new THREE.Color('#ffffff') : new THREE.Color('#d4a042'),
+                  roughness: 0.55,
+                  metalness: 0.08,
+                  side: THREE.DoubleSide,
+                })
+                if (texture) {
+                  material.map = texture
+                }
+                return material
+              })
+            } else if (activeVariant === 'metal_gold' || activeVariant === 'metal_silver') {
+              const isGold = activeVariant === 'metal_gold'
+              replaceMaterial(mesh, () => {
+                const material = new THREE.MeshStandardMaterial({
+                  color: texture ? new THREE.Color('#ffffff') : new THREE.Color(isGold ? '#d4af37' : '#c0c0c0'),
+                  metalness: 0.94,
+                  roughness: 0.24,
+                  side: THREE.DoubleSide,
+                })
+                if (texture) {
+                  material.map = texture
+                  material.metalness = 0.88
+                  material.roughness = 0.28
+                }
+                return material
+              })
+            } else if (activeVariant === 'crystal_gold' || activeVariant === 'crystal_silver') {
+              const isGold = activeVariant === 'crystal_gold'
+              replaceMaterial(mesh, () => {
+                const material = new THREE.MeshPhysicalMaterial({
+                  color: texture ? new THREE.Color('#ffffff') : new THREE.Color(isGold ? '#f5d68c' : '#e7eef6'),
+                  metalness: 0.05,
+                  roughness: 0.12,
+                  transmission: 0.65,
+                  thickness: 0.5,
+                  clearcoat: 0.85,
+                  transparent: true,
+                  opacity: 0.97,
+                  side: THREE.DoubleSide,
+                  envMapIntensity: 1.1,
+                  ior: 1.45,
+                })
+                if (texture) {
+                  material.map = texture
+                }
+                return material
+              })
+            }
+
+            console.log(`[CapModel3D] Kokard variant '${kokard}' -> showing mesh '${mesh.name}'`)
+          }
+        }
+
+        if (nameLower.includes('stone_holder')) {
+          const visible = Boolean(activeCockadeType)
+          mesh.visible = visible
+          if (visible) {
+            const baseColor = isGoldCockade
+              ? '#d6b35a'
+              : isSilverCockade
+                ? '#c5c9d4'
+                : activeCockadeType === 'metal'
+                  ? '#b0b2b8'
+                  : '#b9a37a'
+            replaceMaterial(mesh, () =>
+              new THREE.MeshStandardMaterial({
+                color: new THREE.Color(baseColor),
+                metalness: 0.92,
+                roughness: 0.18,
+                side: THREE.DoubleSide,
+                envMapIntensity: 1.25,
+              })
+            )
+          }
+        }
+
+        if (nameLower.includes('stone_foil')) {
+          const visible = Boolean(activeCockadeType)
+          mesh.visible = visible
+          if (visible) {
+            const foilColor = isGoldCockade ? '#f0d27f' : '#d7dbe4'
+            replaceMaterial(mesh, () =>
+              new THREE.MeshStandardMaterial({
+                color: new THREE.Color(foilColor),
+                metalness: 0.97,
+                roughness: 0.12,
+                side: THREE.DoubleSide,
+                envMapIntensity: 1.45,
+              })
+            )
+          }
+        }
+
+        if (nameLower.includes('stone') && !nameLower.includes('stone_holder') && !nameLower.includes('stone_foil')) {
+          const visible = Boolean(activeCockadeType)
+          mesh.visible = visible
+          if (visible) {
+            const stoneColor = isFabricCockade
+              ? '#f1e5c9'
+              : isGoldCockade
+                ? '#f8d98d'
+                : '#e8f1ff'
+            replaceMaterial(mesh, () =>
+              new THREE.MeshPhysicalMaterial({
+                color: new THREE.Color(stoneColor),
+                metalness: 0.05,
+                roughness: 0.08,
+                transmission: 0.82,
+                thickness: 0.6,
+                ior: 1.48,
+                clearcoat: 0.6,
+                clearcoatRoughness: 0.05,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.98,
+                envMapIntensity: 1.2,
+              })
+            )
+          }
+        }
+
+        if (nameLower.includes('pupil')) {
+          const visible = Boolean(activeCockadeType)
+          mesh.visible = visible
+          if (visible) {
+            replaceMaterial(mesh, () =>
+              new THREE.MeshStandardMaterial({
+                color: new THREE.Color('#111111'),
+                roughness: 0.42,
+                metalness: 0.1,
+                envMapIntensity: 0.5,
+              })
+            )
+          }
+        }
+
+        if (nameLower.includes('crystals')) {
+          const visible = activeCockadeType === 'crystal'
+          mesh.visible = visible
+          if (visible) {
+            replaceMaterial(mesh, () =>
+              new THREE.MeshPhysicalMaterial({
+                color: isGoldCockade ? new THREE.Color('#f8e6c3') : new THREE.Color('#f3f8ff'),
+                metalness: 0.08,
+                roughness: 0.04,
+                transmission: 0.92,
+                thickness: 0.4,
+                ior: 1.5,
+                transparent: true,
+                opacity: 0.96,
+                envMapIntensity: 1.35,
+                side: THREE.DoubleSide,
+              })
+            )
+          }
         }
       }
     })
