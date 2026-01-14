@@ -31,6 +31,7 @@ export default function RootLayout({
     <html lang="sv" className={`${inter.variable} ${playfair.variable}`}>
       <body className="font-sans antialiased">
         <SiteStopped />
+        <div style={{ display: 'none' }}>{children}</div>
       </body>
     </html>
   )
